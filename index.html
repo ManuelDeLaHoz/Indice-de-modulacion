@@ -4,16 +4,44 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Simulador de Modulación AM</title>
+    <script>
+        // Tema guardado (compartido con los simuladores de Euler)
+        try { if (localStorage.getItem('euler-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+    </script>
     <style>
         :root {
             --primary: #2563eb;
             --primary-hover: #1d4ed8;
+            --primary-soft: #eff6ff;
             --bg-panel: #f8fafc;
             --bg-canvas: #ffffff;
+            --bg-card: #ffffff;
             --text-main: #0f172a;
             --text-muted: #64748b;
             --border: #e2e8f0;
+            --grid: #f1f5f9;
+            --axis: #cbd5e1;
             --danger: #ef4444;
+            --ok: #10b981;
+            --warn: #f59e0b;
+            --dsb: #8b5cf6;
+        }
+        [data-theme="dark"] {
+            --primary: #60a5fa;
+            --primary-hover: #93c5fd;
+            --primary-soft: #1e293b;
+            --bg-panel: #0f172a;
+            --bg-canvas: #111827;
+            --bg-card: #1e293b;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --grid: #1f2937;
+            --axis: #475569;
+            --danger: #f87171;
+            --ok: #34d399;
+            --warn: #fbbf24;
+            --dsb: #a78bfa;
         }
 
         * {
@@ -26,22 +54,32 @@
             font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             display: flex;
             height: 100vh;
+            height: 100dvh;
             width: 100vw;
-            overflow: hidden; /* Evita el scroll vertical y horizontal */
+            overflow: hidden; /* En computador todo cabe en la ventana */
             background-color: var(--bg-canvas);
             color: var(--text-main);
         }
 
         #panel {
             width: 380px;
+            flex-shrink: 0;
             background-color: var(--bg-panel);
             border-right: 1px solid var(--border);
-            padding: 2rem;
+            padding: 1.75rem 2rem;
             display: flex;
             flex-direction: column;
-            gap: 1.5rem;
+            gap: 1.25rem;
             box-shadow: 2px 0 10px rgba(0,0,0,0.05);
             z-index: 10;
+            overflow-y: auto;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
         }
 
         h1 {
@@ -50,8 +88,15 @@
             color: var(--text-main);
         }
 
+        #theme-toggle {
+            text-align: center;
+            padding: 0.4rem 0.7rem;
+            font-size: 0.85rem;
+            white-space: nowrap;
+        }
+
         .formula-box {
-            background: white;
+            background: var(--bg-card);
             padding: 1rem;
             border-radius: 8px;
             border: 1px solid var(--border);
@@ -80,6 +125,7 @@
         input[type="range"] {
             width: 100%;
             cursor: pointer;
+            accent-color: var(--primary);
         }
 
         .buttons-grid {
@@ -90,20 +136,28 @@
 
         button {
             padding: 0.75rem 1rem;
-            background-color: white;
+            background-color: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: 6px;
             cursor: pointer;
             font-weight: 500;
+            font-family: inherit;
+            font-size: 0.95rem;
             color: var(--text-main);
             transition: all 0.2s;
             text-align: left;
+            touch-action: manipulation;
         }
 
         button:hover {
             border-color: var(--primary);
             color: var(--primary);
-            background-color: #eff6ff;
+            background-color: var(--primary-soft);
+        }
+
+        button:focus-visible {
+            outline: 3px solid var(--primary);
+            outline-offset: 2px;
         }
 
         button.active {
@@ -111,12 +165,36 @@
             color: white;
             border-color: var(--primary);
         }
+        [data-theme="dark"] button.active { color: #0f172a; }
+
+        /* Valores actuales */
+        .values {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            text-align: center;
+        }
+        .value {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.5rem 0.25rem;
+        }
+        .value-name {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+        .value-num {
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: 700;
+            font-size: 1.05rem;
+        }
 
         #status-card {
             margin-top: auto;
             padding: 1rem;
             border-radius: 8px;
-            background-color: white;
+            background-color: var(--bg-card);
             border-left: 4px solid var(--primary);
         }
 
@@ -131,38 +209,121 @@
             line-height: 1.4;
         }
 
-        #canvas-container {
+        .links {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .links a { color: var(--text-muted); }
+
+        /* Gráficos */
+        #charts {
             flex: 1;
-            position: relative;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
             background-color: var(--bg-canvas);
+        }
+
+        .chart {
+            position: relative;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chart-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            padding: 0.6rem 1rem 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem 1rem;
+            align-items: center;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem 0.9rem;
+            font-weight: 500;
+        }
+        .legend > span { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+        .sw { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid; }
+        .sw.dash { border-top-style: dashed; }
+
+        .canvas-box {
+            flex: 1;
+            min-height: 0;
+            position: relative;
         }
 
         canvas {
             display: block;
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
         }
 
-        /* Responsive adjustments just in case */
-        @media (max-width: 768px) {
-            body { flex-direction: column; }
-            #panel { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); overflow-y: auto;}
-            #canvas-container { height: 50vh; }
+        #chart-signal { flex: 1.8; }
+
+        .bottom {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            border-top: 1px solid var(--border);
+        }
+        .bottom .chart { flex: 1; min-width: 0; }
+        .bottom .chart + .chart { border-left: 1px solid var(--border); }
+
+        /* Pantallas bajas: panel más compacto para que todo quepa sin desplazarse */
+        @media (max-height: 820px) {
+            #panel { padding: 1.25rem 1.5rem; gap: 0.9rem; }
+            .formula-box { padding: 0.6rem; }
+            .formula-box br + br { display: none; }
+            button { padding: 0.55rem 0.9rem; }
+            #status-card { padding: 0.75rem 0.9rem; }
+            #status-desc { font-size: 0.85rem; }
+        }
+
+        /* Celular y tablet vertical: la señal queda fija arriba y los controles se desplazan debajo */
+        @media (max-width: 900px), (orientation: portrait) and (max-width: 1100px) {
+            body { flex-direction: column; height: auto; overflow: visible; }
+            #charts, .bottom { display: contents; }
+            #chart-signal { order: 0; flex: none; }
+            #panel { order: 1; flex: none; }
+            .bottom .chart { order: 2; flex: none; }
+            #chart-signal {
+                position: sticky; top: 0; z-index: 20;
+                height: 40vh; height: 40dvh;
+                background: var(--bg-canvas);
+                border-bottom: 1px solid var(--border);
+                box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            }
+            #panel { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); overflow: visible; padding: 1.25rem; box-shadow: none; }
+            #status-card { margin-top: 0; }
+            .bottom .chart { height: 230px; border-bottom: 1px solid var(--border); }
+            .bottom .chart + .chart { border-left: none; }
         }
     </style>
 </head>
 <body>
 
     <aside id="panel">
-        <h1>Modulación AM</h1>
-        
+        <div class="panel-header">
+            <h1>Modulación AM</h1>
+            <button id="theme-toggle" aria-label="Cambiar entre tema claro y oscuro">🌙 Oscuro</button>
+        </div>
+
         <div class="formula-box">
             s(t) = [A + m(t)] · cos(2πf<sub>c</sub>t)<br><br>
             μ = |min(m(t))| / A
         </div>
 
         <div class="control-group">
-            <label>
+            <label for="mu-slider">
                 Índice de modulación (μ)
                 <span id="mu-display">0.5</span>
             </label>
@@ -170,25 +331,66 @@
         </div>
 
         <div class="buttons-grid">
-            <button id="btn-deseable" onclick="setMode(0.5, this)">μ < 1: Deseable (Ej. 0.5)</button>
+            <button id="btn-deseable" onclick="setMode(0.5, this)">μ &lt; 1: Deseable (Ej. 0.5)</button>
             <button id="btn-critica" onclick="setMode(1.0, this)">μ = 1: Crítica</button>
-            <button id="btn-sobremod" onclick="setMode(1.5, this)">μ > 1: Sobremodulación (Ej. 1.5)</button>
+            <button id="btn-sobremod" onclick="setMode(1.5, this)">μ &gt; 1: Sobremodulación (Ej. 1.5)</button>
             <button id="btn-dsb" onclick="setMode('dsb', this)">μ → ∞: Modulación DSB</button>
+        </div>
+
+        <div class="values" aria-live="polite">
+            <div class="value"><div class="value-name">Portadora A</div><div class="value-num" id="val-A">2.00</div></div>
+            <div class="value"><div class="value-name">Mensaje A<sub>m</sub></div><div class="value-num" id="val-Am">1.00</div></div>
+            <div class="value" title="Eficiencia de potencia: fracción de la potencia total que va en las bandas laterales"><div class="value-name">Eficiencia η</div><div class="value-num" id="val-eta">11.1%</div></div>
         </div>
 
         <div id="status-card">
             <div id="status-title">Estado</div>
             <div id="status-desc">Selecciona un valor para ver el comportamiento de la señal.</div>
         </div>
+
+        <div class="links">
+            Otros simuladores: <a href="https://manueldelahoz.github.io/formula-de-euler-interactiva/">Fórmula de Euler interactiva</a> ·
+            <a href="https://manueldelahoz.github.io/euler-sintesis-de-sinusoides/">Euler: síntesis de sinusoides</a> ·
+            <a href="https://manueldelahoz.github.io/emision-estimulada-interactiva/">Emisión estimulada interactiva</a>
+        </div>
     </aside>
 
-    <main id="canvas-container">
-        <canvas id="waveCanvas"></canvas>
+    <main id="charts">
+        <section class="chart" id="chart-signal">
+            <div class="chart-title">
+                Señal modulada
+                <div class="legend">
+                    <span><i class="sw" style="color:var(--primary)"></i>s(t)</span>
+                    <span><i class="sw dash" style="color:var(--danger)"></i>envolvente ±[A + m(t)]</span>
+                </div>
+            </div>
+            <div class="canvas-box"><canvas id="waveCanvas"></canvas></div>
+        </section>
+        <div class="bottom">
+            <section class="chart">
+                <div class="chart-title">
+                    Detector de envolvente
+                    <div class="legend">
+                        <span><i class="sw dash" style="color:var(--text-muted)"></i>m(t) original</span>
+                        <span><i class="sw" id="det-swatch" style="color:var(--ok)"></i>salida |A + m(t)| − A</span>
+                    </div>
+                </div>
+                <div class="canvas-box"><canvas id="detCanvas"></canvas></div>
+            </section>
+            <section class="chart">
+                <div class="chart-title">
+                    Espectro de amplitud
+                    <div class="legend">
+                        <span><i class="sw" style="color:var(--primary)"></i><span>portadora f<sub>c</sub></span></span>
+                        <span><i class="sw" style="color:var(--dsb)"></i><span>bandas laterales f<sub>c</sub> ± f<sub>m</sub></span></span>
+                    </div>
+                </div>
+                <div class="canvas-box"><canvas id="specCanvas"></canvas></div>
+            </section>
+        </div>
     </main>
 
     <script>
-        const canvas = document.getElementById('waveCanvas');
-        const ctx = canvas.getContext('2d');
         const slider = document.getElementById('mu-slider');
         const muDisplay = document.getElementById('mu-display');
         const statusTitle = document.getElementById('status-title');
@@ -202,34 +404,71 @@
         const fm = 2;   // Frecuencia del mensaje (Hz)
         const fc = 40;  // Frecuencia de la portadora (Hz)
         const Am = 1;   // Amplitud del mensaje m(t) = Am * cos(2πfmt)
+        const T = 3 / fm;  // Se muestran 3 ciclos del mensaje
+
+        // Lee un color del tema activo (el canvas no entiende var(--...))
+        const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+        // Canvas nítidos en pantallas HiDPI: tamaño interno = tamaño en pantalla × devicePixelRatio
+        function setupCanvas(id) {
+            const canvas = document.getElementById(id);
+            return { canvas, ctx: canvas.getContext('2d'), w: 0, h: 0 };
+        }
+        const views = [setupCanvas('waveCanvas'), setupCanvas('detCanvas'), setupCanvas('specCanvas')];
+        const [signalV, detV, specV] = views;
 
         function resizeCanvas() {
-            // Ajustamos el tamaño interno del canvas al tamaño real de su contenedor
-            canvas.width = canvas.parentElement.clientWidth;
-            canvas.height = canvas.parentElement.clientHeight;
-            drawWave();
+            const dpr = window.devicePixelRatio || 1;
+            for (const v of views) {
+                const r = v.canvas.parentElement.getBoundingClientRect();
+                v.w = Math.max(1, r.width); v.h = Math.max(1, r.height);
+                v.canvas.width = Math.round(v.w * dpr);
+                v.canvas.height = Math.round(v.h * dpr);
+                v.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+            drawAll();
         }
 
         window.addEventListener('resize', resizeCanvas);
+        if ('ResizeObserver' in window) {
+            const ro = new ResizeObserver(resizeCanvas);
+            views.forEach(v => ro.observe(v.canvas.parentElement));
+        }
+
+        // Clasificación del caso actual (con tolerancia: el deslizador entrega números decimales)
+        function currentCase() {
+            if (isDSB) return 'dsb';
+            if (Math.abs(currentMu - 1) < 1e-6) return 'critica';
+            return currentMu < 1 ? 'deseable' : 'sobremod';
+        }
+        const CASE_COLOR = { deseable: '--ok', critica: '--warn', sobremod: '--danger', dsb: '--dsb' };
 
         function updateStatus() {
-            if (isDSB) {
+            const c = currentCase();
+            if (c === 'dsb') {
                 statusTitle.textContent = "Modulación DSB-SC (μ → ∞)";
-                statusDesc.textContent = "Doble Banda Lateral con Portadora Suprimida. La componente A es 0, por lo que la portadora desaparece en los cruces por cero del mensaje.";
-                statusTitle.style.color = "#8b5cf6"; // Morado
-            } else if (currentMu < 1) {
+                statusDesc.textContent = "Doble Banda Lateral con Portadora Suprimida. La componente A es 0, por lo que la portadora desaparece en los cruces por cero del mensaje. El detector de envolvente ya no sirve: entrega |m(t)|.";
+            } else if (c === 'deseable') {
                 statusTitle.textContent = "Modulación Deseable (μ < 1)";
                 statusDesc.textContent = "La envolvente no cruza el eje cero. La señal mensaje m(t) se puede recuperar fácilmente usando un detector de envolvente.";
-                statusTitle.style.color = "#10b981"; // Verde
-            } else if (currentMu === 1) {
+            } else if (c === 'critica') {
                 statusTitle.textContent = "Modulación Crítica (μ = 1)";
                 statusDesc.textContent = "La amplitud de la portadora desciende exactamente a cero. Es el límite antes de que ocurra la sobremodulación.";
-                statusTitle.style.color = "#f59e0b"; // Naranja
             } else {
                 statusTitle.textContent = "Sobremodulación (μ > 1)";
                 statusDesc.textContent = "Inversión de fase de la portadora. La envolvente cruza el eje cero, lo que causa distorsión severa si se usa un detector de envolvente estándar.";
-                statusTitle.style.color = "var(--danger)"; // Rojo
             }
+            const color = css(CASE_COLOR[c]);
+            statusTitle.style.color = color;
+            document.getElementById('status-card').style.borderLeftColor = color;
+            document.getElementById('det-swatch').style.color = color;
+
+            // Valores: A = Am/μ ; η = potencia en bandas laterales / potencia total = μ²/(2+μ²)
+            const A = isDSB ? 0 : Am / currentMu;
+            const eta = isDSB ? 1 : currentMu ** 2 / (2 + currentMu ** 2);
+            document.getElementById('val-A').textContent = A.toFixed(2);
+            document.getElementById('val-Am').textContent = Am.toFixed(2);
+            document.getElementById('val-eta').textContent = `${(eta * 100).toFixed(1)}%`;
         }
 
         function setMode(value, btnElement) {
@@ -248,7 +487,7 @@
                 muDisplay.textContent = currentMu.toFixed(2);
             }
             updateStatus();
-            drawWave();
+            drawAll();
         }
 
         slider.addEventListener('input', (e) => {
@@ -257,86 +496,139 @@
             currentMu = parseFloat(e.target.value);
             muDisplay.textContent = currentMu.toFixed(2);
             updateStatus();
-            drawWave();
+            drawAll();
         });
 
-        function drawWave() {
-            const width = canvas.width;
-            const height = canvas.height;
-            const centerY = height / 2;
-            
-            ctx.clearRect(0, 0, width, height);
+        /* ---------- Utilidades de ejes ---------- */
+        function niceStep(range, target) {
+            const raw = range / target, p = 10 ** Math.floor(Math.log10(raw)), n = raw / p;
+            return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p;
+        }
+        const fmt = v => {
+            const s = Math.abs(v) < 1e-9 ? '0' : (+v.toFixed(2)).toString();
+            return s.replace('-', '−');
+        };
 
-            // Determinar A basado en mu
-            // Si mu = |min(m(t))| / A  => A = 1 / mu (dado que Am = 1)
-            let A = isDSB ? 0 : 1 / currentMu;
-
-            // Escala vertical dinámica para que siempre ocupe bien la pantalla
-            // El valor máximo de la onda modulada es A + Am
-            const maxAmplitude = A + Am;
-            // Usamos el 80% de la mitad del canvas para la amplitud máxima
-            const scaleY = (height / 2 * 0.8) / Math.max(1, maxAmplitude);
-
-            // Dibujar eje X
-            ctx.beginPath();
-            ctx.moveTo(0, centerY);
-            ctx.lineTo(width, centerY);
-            ctx.strokeStyle = '#cbd5e1';
+        // Dibuja rejilla y ejes; devuelve funciones para pasar de valores a píxeles
+        function axes(v, { xMin, xMax, yMin, yMax, xLabel, yTicks = true, left = 44, xTickFmt = fmt }) {
+            const ctx = v.ctx, L = left, R = v.w - 12, Tp = 10, B = v.h - 26;
+            const X = x => L + (x - xMin) / (xMax - xMin) * (R - L);
+            const Y = y => B - (y - yMin) / (yMax - yMin) * (B - Tp);
+            ctx.font = '11px system-ui, sans-serif';
             ctx.lineWidth = 1;
-            ctx.stroke();
-
-            // Parámetros de dibujo
-            const points = width; // Un punto por píxel horizontal
-            
-            // 1. Dibujar las envolventes (Líneas punteadas)
-            ctx.beginPath();
-            ctx.setLineDash([5, 5]);
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)'; // Rojo semitransparente
-            ctx.lineWidth = 2;
-
-            for (let i = 0; i < points; i++) {
-                // Mapear X (píxeles) a t (tiempo). Hacemos que entren 3 ciclos del mensaje en la pantalla
-                const t = (i / width) * (3 / fm); 
-                const mt = Am * Math.cos(2 * Math.PI * fm * t);
-                const env = A + mt;
-                const y = centerY - (env * scaleY);
-                if (i === 0) ctx.moveTo(i, y);
-                else ctx.lineTo(i, y);
+            if (yTicks) {
+                const ys = niceStep(yMax - yMin, Math.max(2, Math.floor((B - Tp) / 40)));
+                for (let y = Math.ceil(yMin / ys) * ys; y <= yMax + 1e-9; y += ys) {
+                    ctx.strokeStyle = Math.abs(y) < 1e-9 ? css('--axis') : css('--grid');
+                    ctx.beginPath(); ctx.moveTo(L, Y(y)); ctx.lineTo(R, Y(y)); ctx.stroke();
+                    ctx.fillStyle = css('--text-muted'); ctx.textAlign = 'right';
+                    ctx.fillText(fmt(y), L - 6, Y(y) + 4);
+                }
             }
-            ctx.stroke();
-
-            ctx.beginPath();
-            for (let i = 0; i < points; i++) {
-                const t = (i / width) * (3 / fm); 
-                const mt = Am * Math.cos(2 * Math.PI * fm * t);
-                const env = -(A + mt); // Envolvente negativa
-                const y = centerY - (env * scaleY);
-                if (i === 0) ctx.moveTo(i, y);
-                else ctx.lineTo(i, y);
+            const xs = niceStep(xMax - xMin, Math.max(3, Math.floor((R - L) / 70)));
+            for (let x = Math.ceil(xMin / xs) * xs; x <= xMax + 1e-9; x += xs) {
+                ctx.strokeStyle = css('--grid');
+                ctx.beginPath(); ctx.moveTo(X(x), Tp); ctx.lineTo(X(x), B); ctx.stroke();
+                ctx.fillStyle = css('--text-muted'); ctx.textAlign = 'center';
+                ctx.fillText(xTickFmt(x), X(x), B + 15);
             }
-            ctx.stroke();
-            ctx.setLineDash([]); // Restaurar línea sólida
-
-            // 2. Dibujar la señal modulada AM (Portadora rápida)
-            ctx.beginPath();
-            ctx.strokeStyle = 'var(--primary)';
-            ctx.lineWidth = 1.5;
-
-            for (let i = 0; i < points; i++) {
-                const t = (i / width) * (3 / fm); 
-                const mt = Am * Math.cos(2 * Math.PI * fm * t);
-                const carrier = Math.cos(2 * Math.PI * fc * t);
-                
-                const st = (A + mt) * carrier;
-                const y = centerY - (st * scaleY);
-
-                if (i === 0) ctx.moveTo(i, y);
-                else ctx.lineTo(i, y);
-            }
-            ctx.stroke();
+            ctx.strokeStyle = css('--axis');
+            ctx.beginPath(); ctx.moveTo(L, B); ctx.lineTo(R, B); ctx.stroke();
+            ctx.textAlign = 'right'; ctx.fillStyle = css('--text-muted');
+            ctx.fillText(xLabel, R, B - 6);
+            return { X, Y, L, R, Tp, B };
         }
 
+        function plot(v, a, fn, color, width, dash, n) {
+            const ctx = v.ctx, N = n || Math.ceil(a.R - a.L);
+            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+            for (let i = 0; i <= N; i++) {
+                const x = a.xMin + (a.xMax - a.xMin) * i / N, px = a.X(x), py = a.Y(fn(x));
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke(); ctx.setLineDash([]);
+        }
+
+        const m = t => Am * Math.cos(2 * Math.PI * fm * t);
+        const carrierA = () => isDSB ? 0 : Am / currentMu;   // A = Am/μ
+
+        /* ---------- 1. Señal modulada ---------- */
+        function drawWave() {
+            const v = signalV, ctx = v.ctx;
+            ctx.clearRect(0, 0, v.w, v.h);
+            const A = carrierA();
+            // Escala vertical dinámica: el máximo de la onda es A + Am
+            const ymax = Math.max(1, A + Am) * 1.15;
+            const a = axes(v, { xMin: 0, xMax: T, yMin: -ymax, yMax: ymax, xLabel: 't (s)' });
+            Object.assign(a, { xMin: 0, xMax: T });
+
+            // Envolventes (líneas punteadas)
+            plot(v, a, t => A + m(t), css('--danger'), 2, [5, 5]);
+            plot(v, a, t => -(A + m(t)), css('--danger'), 2, [5, 5]);
+
+            // Señal AM: al menos 6 puntos por ciclo de portadora para que no se deforme en pantallas angostas
+            const N = Math.max(Math.ceil(a.R - a.L), Math.ceil(fc * T * 12));
+            plot(v, a, t => (A + m(t)) * Math.cos(2 * Math.PI * fc * t), css('--primary'), 1.5, null, N);
+        }
+
+        /* ---------- 2. Detector de envolvente ---------- */
+        function drawDetector() {
+            const v = detV, ctx = v.ctx;
+            ctx.clearRect(0, 0, v.w, v.h);
+            const A = carrierA();
+            // Un detector de envolvente ideal entrega |A + m(t)|; se le quita la componente continua A
+            const out = t => Math.abs(A + m(t)) - A;
+            const ymax = 1.3 * Am, ymin = isDSB ? -1.3 * Am : -1.3 * Am;
+            const a = axes(v, { xMin: 0, xMax: T, yMin: ymin, yMax: ymax, xLabel: 't (s)', left: 36 });
+            Object.assign(a, { xMin: 0, xMax: T });
+            plot(v, a, m, css('--text-muted'), 2, [6, 5]);
+            plot(v, a, out, css(CASE_COLOR[currentCase()]), 2.5);
+        }
+
+        /* ---------- 3. Espectro (amplitud, frecuencias positivas) ---------- */
+        function drawSpectrum() {
+            const v = specV, ctx = v.ctx;
+            ctx.clearRect(0, 0, v.w, v.h);
+            const A = carrierA(), side = Am / 2;
+            const ymax = Math.max(A, side) * 1.25;
+            const a = axes(v, { xMin: fc - 4 * fm, xMax: fc + 4 * fm, yMin: 0, yMax: ymax, xLabel: 'f (Hz)', left: 36 });
+            const stem = (f, amp, color, label) => {
+                const x = a.X(f);
+                ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.moveTo(x, a.Y(0)); ctx.lineTo(x, a.Y(amp)); ctx.stroke();
+                ctx.beginPath(); ctx.arc(x, a.Y(amp), 4.5, 0, 2 * Math.PI); ctx.fill();
+                ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(label, x, Math.max(a.Tp + 10, a.Y(amp) - 9));
+            };
+            if (!isDSB) stem(fc, A, css('--primary'), `A = ${A.toFixed(2)}`);
+            else {
+                ctx.fillStyle = css('--text-muted'); ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText('sin portadora', a.X(fc), a.Y(0) - 8);
+            }
+            stem(fc - fm, side, css('--dsb'), `${side.toFixed(2)}`);
+            stem(fc + fm, side, css('--dsb'), `${side.toFixed(2)}`);
+        }
+
+        function drawAll() {
+            if (!signalV.w) return;
+            drawWave();
+            drawDetector();
+            drawSpectrum();
+        }
+
+        // Tema claro / oscuro
+        const themeBtn = document.getElementById('theme-toggle');
+        function applyTheme(dark) {
+            if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+            themeBtn.textContent = dark ? '☀️ Claro' : '🌙 Oscuro';
+            try { localStorage.setItem('euler-theme', dark ? 'dark' : 'light'); } catch (e) {}
+            updateStatus();
+            drawAll();
+        }
+        themeBtn.addEventListener('click', () => applyTheme(document.documentElement.dataset.theme !== 'dark'));
+
         // Inicialización
+        applyTheme(document.documentElement.dataset.theme === 'dark');
         resizeCanvas();
         document.getElementById('btn-deseable').click(); // Iniciar con caso deseable
     </script>
